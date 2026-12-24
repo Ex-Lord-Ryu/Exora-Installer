@@ -38,7 +38,7 @@ class InstallerTest extends TestCase
 
         [$create, $install] = $this->system->runs;
         $this->assertSame(['composer', 'create-project', 'exora/app', $this->target, '--no-scripts', '--no-interaction'], $create[0]);
-        $this->assertSame([PHP_BINARY, 'exora', 'install', '--preset=auth', '--db=sqlite', '--no-strict', '--no-git', '--no-interaction'], $install[0]);
+        $this->assertSame([PHP_BINARY, 'exora', 'install', '--preset=auth', '--db=sqlite', '--no-strict', '--no-git', '--no-vibe', '--no-interaction'], $install[0]);
         $this->assertSame($this->target, $install[1]);
     }
 
@@ -48,7 +48,7 @@ class InstallerTest extends TestCase
         $this->assertSame(0, $this->run_(['new', $this->target], "2\n2\n2\n\n\n\nadmin\np @ss#\"1\ny\ny\n"), $this->text());
 
         $install = $this->system->runs[1];
-        $this->assertSame([PHP_BINARY, 'exora', 'install', '--preset=web', '--db=mysql', '--lang=en', '--strict', '--git', '--no-ask-db'], $install[0]);
+        $this->assertSame([PHP_BINARY, 'exora', 'install', '--preset=web', '--db=mysql', '--lang=en', '--strict', '--git', '--no-vibe', '--no-ask-db'], $install[0]);
         $this->assertSame('127.0.0.1', $install[2]['DB_HOST']);
         $this->assertSame('3306', $install[2]['DB_PORT']);
         $this->assertSame('admin', $install[2]['DB_USERNAME']);
@@ -59,13 +59,14 @@ class InstallerTest extends TestCase
 
     public function test_options_are_not_asked_again_and_repositories_are_passed_to_composer(): void
     {
-        $arguments = ['new', $this->target, '--lang=id', '--preset=api', '--db=sqlite', '--strict', '--git', '--create-db', '--repository=https://example.test'];
+        $arguments = ['new', $this->target, '--lang=id', '--preset=api', '--db=sqlite', '--strict', '--git', '--vibe', '--create-db', '--repository=https://example.test'];
         $this->assertSame(0, $this->run_($arguments, ''), $this->text());
 
         $this->assertStringNotContainsString('?', $this->text());
         $this->assertContains('--repository=https://example.test', $this->system->runs[0][0]);
         $this->assertContains('--add-repository', $this->system->runs[0][0]);
         $this->assertContains('--create-db', $this->system->runs[1][0]);
+        $this->assertContains('--vibe', $this->system->runs[1][0]);
     }
 
     public function test_nothing_is_downloaded_when_something_is_wrong(): void

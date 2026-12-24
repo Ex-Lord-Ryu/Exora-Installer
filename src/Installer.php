@@ -16,7 +16,7 @@ class Installer
 
     private const EXTENSIONS = ['curl', 'fileinfo', 'json', 'mbstring', 'openssl', 'pdo', 'sodium'];
 
-    private const FLAGS = ['strict', 'git', 'create-db', 'no-interaction', 'help', 'version'];
+    private const FLAGS = ['strict', 'git', 'vibe', 'create-db', 'no-interaction', 'help', 'version'];
 
     private const VALUES = ['preset', 'db', 'lang', 'repository'];
 
@@ -96,6 +96,7 @@ class Installer
             '  --lang=id|en',
             '  --strict                 declare(strict_types=1) in your files',
             '  --git                    create a Git repository',
+            '  --vibe                   prepare for AI coding assistants',
             '  --create-db              create a missing MySQL or PostgreSQL database',
             '  --no-interaction, -n     ask nothing',
             '  --repository=<json|url>  an extra Composer repository',
@@ -146,6 +147,7 @@ class Installer
         $driver = $options['db'][0] ?? null;
         $strict = isset($options['strict']);
         $git = isset($options['git']);
+        $vibe = isset($options['vibe']);
         $environment = [];
 
         if ($console->interactive) {
@@ -166,6 +168,7 @@ class Installer
 
             $strict = $strict || $console->confirm($console->say('Mode ketat? PHP menolak jenis data yang tidak pas', 'Strict mode? PHP refuses values of the wrong type'));
             $git = $git || $console->confirm($console->say('Buat repo Git?', 'Create a Git repository?'));
+            $vibe = $vibe || $console->confirm($console->say('Siapkan untuk asisten AI?', 'Prepare for AI assistants?'));
         }
 
         return $this->build($composer, $target, $options, [
@@ -175,6 +178,7 @@ class Installer
             $strict ? '--strict' : '--no-strict',
             $git ? '--git' : '--no-git',
             ...(isset($options['create-db']) ? ['--create-db'] : []),
+            $vibe ? '--vibe' : '--no-vibe',
             ...($console->interactive ? ['--no-ask-db'] : ['--no-interaction']),
         ], $environment);
     }

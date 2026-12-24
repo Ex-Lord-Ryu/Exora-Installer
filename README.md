@@ -11,7 +11,7 @@ Semua pertanyaan (bahasa, jenis proyek, database, mode ketat, Git) dijawab
 sebelum ada yang diunduh.
 
 ```bash
-exora new toko-saya --preset=web --db=mysql --lang=id --create-db --git -n
+exora new toko-saya --preset=web --db=mysql --lang=id --create-db --git --vibe -n
 ```
 
 Butuh PHP 8.3+ dan Composer 2. Mode ketat, `--create-db`, dan pilihan bahasa
