@@ -1,0 +1,5 @@
+* text=auto
+bin/exora text eol=lf
+/.github    export-ignore
+/tests      export-ignore
+/phpunit.xml export-ignore
