@@ -16,7 +16,7 @@ class Installer
 
     private const EXTENSIONS = ['curl', 'fileinfo', 'json', 'mbstring', 'openssl', 'pdo', 'sodium'];
 
-    private const FLAGS = ['strict', 'git', 'vibe', 'create-db', 'no-interaction', 'help', 'version'];
+    private const FLAGS = ['strict', 'no-strict', 'git', 'no-git', 'vibe', 'no-vibe', 'create-db', 'no-interaction', 'help', 'version'];
 
     private const VALUES = ['preset', 'db', 'lang', 'repository'];
 
@@ -97,6 +97,7 @@ class Installer
             '  --strict                 declare(strict_types=1) in your files',
             '  --git                    create a Git repository',
             '  --vibe                   prepare for AI coding assistants',
+            '  --no-strict, --no-git, --no-vibe   answer "no" without being asked',
             '  --create-db              create a missing MySQL or PostgreSQL database',
             '  --no-interaction, -n     ask nothing',
             '  --repository=<json|url>  an extra Composer repository',
@@ -145,9 +146,9 @@ class Installer
 
         $preset = $options['preset'][0] ?? null;
         $driver = $options['db'][0] ?? null;
-        $strict = isset($options['strict']);
-        $git = isset($options['git']);
-        $vibe = isset($options['vibe']);
+        $strict = isset($options['strict']) && !isset($options['no-strict']);
+        $git = isset($options['git']) && !isset($options['no-git']);
+        $vibe = isset($options['vibe']) && !isset($options['no-vibe']);
         $environment = [];
 
         if ($console->interactive) {
@@ -166,9 +167,9 @@ class Installer
                 $environment = $this->databaseSettings($driver, basename($target));
             }
 
-            $strict = $strict || $console->confirm($console->say('Mode ketat? PHP menolak jenis data yang tidak pas', 'Strict mode? PHP refuses values of the wrong type'));
-            $git = $git || $console->confirm($console->say('Buat repo Git?', 'Create a Git repository?'));
-            $vibe = $vibe || $console->confirm($console->say('Siapkan untuk asisten AI?', 'Prepare for AI assistants?'));
+            $strict = $strict || !isset($options['no-strict']) && $console->confirm($console->say('Mode ketat? PHP menolak jenis data yang tidak pas', 'Strict mode? PHP refuses values of the wrong type'));
+            $git = $git || !isset($options['no-git']) && $console->confirm($console->say('Buat repo Git?', 'Create a Git repository?'));
+            $vibe = $vibe || !isset($options['no-vibe']) && $console->confirm($console->say('Siapkan untuk asisten AI?', 'Prepare for AI assistants?'));
         }
 
         return $this->build($composer, $target, $options, [

@@ -69,6 +69,17 @@ class InstallerTest extends TestCase
         $this->assertContains('--vibe', $this->system->runs[1][0]);
     }
 
+    public function test_no_can_be_answered_by_option(): void
+    {
+        $arguments = ['new', $this->target, '--lang=id', '--preset=api', '--db=sqlite', '--no-strict', '--no-git', '--no-vibe'];
+        $this->assertSame(0, $this->run_($arguments, ''), $this->text());
+
+        $this->assertStringNotContainsString('?', $this->text());
+        $this->assertContains('--no-strict', $this->system->runs[1][0]);
+        $this->assertContains('--no-git', $this->system->runs[1][0]);
+        $this->assertContains('--no-vibe', $this->system->runs[1][0]);
+    }
+
     public function test_nothing_is_downloaded_when_something_is_wrong(): void
     {
         mkdir($this->target);
