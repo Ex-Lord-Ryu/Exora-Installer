@@ -129,6 +129,36 @@ class InstallerTest extends TestCase
         $this->assertCount(1, $this->system->runs);
     }
 
+    public function test_composer_is_quiet_unless_it_fails_or_verbose_is_asked(): void
+    {
+        $this->system->said = 'composer-noise';
+        $this->assertSame(0, $this->run_(['new', $this->target, '-n']));
+        $this->assertStringNotContainsString('composer-noise', $this->text());
+        $this->assertSame(1, $this->system->captured);
+
+        $this->system->codes = [1];
+        $this->assertSame(1, $this->run_(['new', $this->target . '-2', '-n']));
+        $this->assertStringContainsString('composer-noise', $this->text());
+
+        $this->system->captured = 0;
+        $this->assertSame(0, $this->run_(['new', $this->target . '-3', '-n', '-v']));
+        unlink($this->target . '-3/exora');
+        rmdir($this->target . '-3');
+        $this->assertSame(0, $this->system->captured);
+    }
+
+    public function test_the_summary_names_the_folder_database_and_address(): void
+    {
+        $this->assertSame(0, $this->run_(['new', $this->target, '-n']), $this->text());
+
+        foreach ([$this->target, 'http://127.0.0.1:8000', 'php exora serve', 'OK '] as $expected) {
+            $this->assertStringContainsString($expected, $this->text());
+        }
+
+        // Not a terminal: no color codes.
+        $this->assertStringNotContainsString("\033", $this->text());
+    }
+
     /**
      * @param list<string> $arguments
      * @param ?string      $answers   null: not a terminal
@@ -169,6 +199,17 @@ class FakeSystem extends System
 
     /** @var list<string>|null */
     public ?array $composer = ['composer'];
+
+    public string $said = '';
+
+    public int $captured = 0;
+
+    public function capture(array $command, string $directory, callable $tick): array
+    {
+        $this->captured++;
+
+        return [$this->run($command, $directory), $this->said];
+    }
 
     public function phpVersion(): string
     {

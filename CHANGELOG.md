@@ -2,6 +2,15 @@
 
 Semua perubahan penting dicatat di file ini.
 
+## [1.1.0] - 2026-12-26
+
+### Diubah
+
+- Tampilan: logo, pertanyaan berwarna, satu baris per langkah, dan ringkasan di
+  akhir. Pesan Composer hanya muncul bila gagal atau dengan `-v`.
+- Di Linux, macOS, dan WSL pilihan bisa digeser dengan tombol panah.
+- Tanpa warna bila bukan terminal atau `NO_COLOR` diisi.
+
 ## [1.0.1] - 2026-12-26
 
 ### Diubah

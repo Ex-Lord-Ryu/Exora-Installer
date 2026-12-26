@@ -10,13 +10,13 @@ namespace Exora\Installer;
  */
 class Installer
 {
-    public const VERSION = '1.0.1';
+    public const VERSION = '1.1.0';
 
     private const PHP = '8.3.0';
 
     private const EXTENSIONS = ['curl', 'fileinfo', 'json', 'mbstring', 'openssl', 'pdo', 'sodium'];
 
-    private const FLAGS = ['strict', 'no-strict', 'git', 'no-git', 'vibe', 'no-vibe', 'create-db', 'migrate', 'no-migrate', 'no-interaction', 'help', 'version'];
+    private const FLAGS = ['strict', 'no-strict', 'git', 'no-git', 'vibe', 'no-vibe', 'create-db', 'migrate', 'no-migrate', 'no-interaction', 'verbose', 'help', 'version'];
 
     private const VALUES = ['preset', 'db', 'lang', 'repository', 'db-host', 'db-port', 'db-name', 'db-user'];
 
@@ -70,7 +70,7 @@ class Installer
             }
 
             [$name, $value] = array_pad(explode('=', ltrim($argument, '-'), 2), 2, null);
-            $name = ['n' => 'no-interaction', 'h' => 'help', 'V' => 'version'][$name] ?? (string) $name;
+            $name = ['n' => 'no-interaction', 'v' => 'verbose', 'h' => 'help', 'V' => 'version'][$name] ?? (string) $name;
 
             if (in_array($name, self::VALUES, true) && $value !== null && $value !== '') {
                 $options[$name][] = $value;
@@ -103,6 +103,7 @@ class Installer
             '                           only if the usual ones do not fit',
             '  --migrate, --no-migrate  create the tables now, or later',
             '  --no-interaction, -n     ask nothing',
+            '  --verbose, -v            show what Composer says',
             '  --repository=<json|url>  an extra Composer repository',
         ] as $line) {
             $this->console->line($line);
@@ -119,6 +120,8 @@ class Installer
         if (isset($options['no-interaction'])) {
             $console->interactive = false;
         }
+
+        $console->banner(self::VERSION);
 
         if ($name === '' && $console->interactive) {
             $name = $console->ask('Nama proyek / Project name');
@@ -267,9 +270,23 @@ class Installer
         }
 
         $console->line();
-        $console->line($console->say('Mengunduh proyek...', 'Downloading the project...'));
+        $log = '';
+        $downloaded = $console->step(
+            $console->say('Mengunduh proyek', 'Downloading the project'),
+            $console->say('Proyek diunduh', 'Project downloaded'),
+            function (callable $tick) use ($command, $target, $options, &$log): bool {
+                if (isset($options['verbose'])) {
+                    $code = $this->system->run($command, (string) getcwd());
+                } else {
+                    [$code, $log] = $this->system->capture($command, (string) getcwd(), $tick);
+                }
 
-        if ($this->system->run($command, (string) getcwd()) !== 0 || !is_file($target . DIRECTORY_SEPARATOR . 'exora')) {
+                return $code === 0 && is_file($target . DIRECTORY_SEPARATOR . 'exora');
+            },
+        );
+
+        if (!$downloaded) {
+            $console->line(trim($log));
             $console->error($console->say('Proyek tidak bisa diunduh. Lihat pesan Composer di atas.', 'The project could not be downloaded. See Composer\'s message above.'));
 
             return 1;
@@ -286,11 +303,36 @@ class Installer
             return 1;
         }
 
-        $console->line();
-        $console->line($console->say('Selanjutnya:', 'Next:'));
-        $console->line("  cd {$target}");
-        $console->line('  php exora serve');
+        $this->summary($target);
 
         return 0;
+    }
+
+    private function summary(string $target): void
+    {
+        $console = $this->console;
+        $env = is_file($target . '/.env') ? (string) file_get_contents($target . '/.env') : '';
+        $read = static fn (string $key): string => preg_match('/^' . $key . '=([^\r\n]*)/m', $env, $match) === 1 ? trim($match[1], '"') : '';
+        $database = $read('DB_CONNECTION');
+
+        $rows = [$console->say('Folder', 'Folder') => $target];
+
+        if ($database !== '') {
+            $rows['Database'] = $database . ($database !== 'sqlite' && $read('DB_DATABASE') !== '' ? ' (' . $read('DB_DATABASE') . ')' : '');
+        }
+
+        $rows[$console->say('Alamat lokal', 'Local address')] = 'http://127.0.0.1:8000';
+
+        $console->line();
+
+        foreach ($rows as $label => $value) {
+            $console->line('  ' . $console->paint(str_pad($label, 14), '2') . $value);
+        }
+
+        $console->line();
+        $console->line('  ' . $console->paint($console->say('Selanjutnya:', 'Next:'), '1'));
+        $console->line('    ' . $console->paint("cd {$target}", '33'));
+        $console->line('    ' . $console->paint('php exora serve', '33'));
+        $console->line();
     }
 }
