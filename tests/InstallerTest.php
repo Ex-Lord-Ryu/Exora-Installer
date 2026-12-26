@@ -230,7 +230,10 @@ class InstallerTest extends TestCase
 
                     return "[ConsoleKeyInfo]::new({$char}, [ConsoleKey]::{$key}, \$false, \$false, \$false)";
                 }, $this->keys));
+                // The console must be left as it was found.
+                TestCase::assertStringContainsString('[Console]::TreatControlCAsInput = $false', $script);
                 $script = strtr($script, [
+                    '[Console]::TreatControlCAsInput = $false' => '',
                     '[Console]::TreatControlCAsInput = $true' => "\$queue = [Collections.Queue]::new(@({$presses}))",
                     '[Console]::ReadKey($true)' => '$queue.Dequeue()',
                 ]);

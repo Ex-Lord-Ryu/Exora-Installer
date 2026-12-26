@@ -231,6 +231,10 @@ class Console
                 [Console]::Out.Write($i)
             } catch {
                 exit 1
+            } finally {
+                # The setting belongs to the console and outlives this script.
+                # Left on, Enter no longer ends a line, so the next question hangs.
+                try { [Console]::TreatControlCAsInput = $false } catch {}
             }
             PS;
         $script = strtr($script, [
