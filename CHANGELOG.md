@@ -8,7 +8,8 @@ Semua perubahan penting dicatat di file ini.
 
 - Tampilan: logo, pertanyaan berwarna, satu baris per langkah, dan ringkasan di
   akhir. Pesan Composer hanya muncul bila gagal atau dengan `-v`.
-- Di Linux, macOS, dan WSL pilihan bisa digeser dengan tombol panah.
+- Pilihan bisa digeser dengan tombol panah; di Windows lewat PowerShell, dengan
+  daftar bernomor sebagai cadangan.
 - Tanpa warna bila bukan terminal atau `NO_COLOR` diisi.
 
 ## [1.0.1] - 2026-12-26

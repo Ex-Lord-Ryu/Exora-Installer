@@ -142,8 +142,14 @@ class Console
     {
         $values = array_keys($choices);
 
-        if ($this->canUseArrows()) {
-            return $this->menu($question, $choices, $default);
+        $picked = match ($this->arrowKeys()) {
+            'stty' => $this->menu($question, $choices, $default),
+            'powershell' => $this->windowsMenu($question, $choices, $default),
+            default => null,
+        };
+
+        if ($picked !== null) {
+            return $picked;
         }
 
         $this->line();
@@ -171,12 +177,97 @@ class Console
     }
 
     /**
-     * Arrow keys need the terminal's raw mode, which "stty" gives on Linux,
-     * macOS, and WSL. Elsewhere the numbered list is used.
+     * How keys can be read one at a time: "stty" on Linux, macOS, and WSL, a
+     * PowerShell helper on Windows, or not at all (the numbered list).
      */
-    private function canUseArrows(): bool
+    protected function arrowKeys(): ?string
     {
-        return $this->decorated && $this->input === STDIN && PHP_OS_FAMILY !== 'Windows' && $this->stty('-g') !== '';
+        if (!$this->decorated || $this->input !== STDIN) {
+            return null;
+        }
+
+        if (PHP_OS_FAMILY === 'Windows') {
+            return 'powershell';
+        }
+
+        return $this->stty('-g') !== '' ? 'stty' : null;
+    }
+
+    /**
+     * PHP cannot read single keys on Windows, so PowerShell draws the list and
+     * answers with the number chosen. Null when it cannot, e.g. no console.
+     *
+     * @param array<string, string> $choices
+     */
+    private function windowsMenu(string $question, array $choices, string $default): ?string
+    {
+        $values = array_keys($choices);
+        $script = <<<'PS'
+            $ProgressPreference = 'SilentlyContinue'
+            try {
+                $items = @(ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%items%'))))
+                [Console]::TreatControlCAsInput = $true
+                $i = %current%
+                $e = [char]27
+                while ($true) {
+                    for ($n = 0; $n -lt $items.Count; $n++) {
+                        if ($n -eq $i) { [Console]::Error.WriteLine("$e[2K$e[36m  > $($items[$n])$e[0m") }
+                        else { [Console]::Error.WriteLine("$e[2K    $($items[$n])") }
+                    }
+                    $key = [Console]::ReadKey($true)
+                    if ($key.Key -eq 'C' -and ($key.Modifiers -band [ConsoleModifiers]::Control)) { exit 130 }
+                    if ($key.Key -eq 'Enter') { break }
+                    if ($key.Key -eq 'UpArrow') { $i = ($i + $items.Count - 1) % $items.Count }
+                    if ($key.Key -eq 'DownArrow' -or $key.Key -eq 'Tab') { $i = ($i + 1) % $items.Count }
+                    $number = [int][string]$key.KeyChar.ToString().Trim().PadLeft(1, '0') 2>$null
+                    if ($number -ge 1 -and $number -le $items.Count) { $i = $number - 1 }
+                    [Console]::Error.Write("$e[$($items.Count)A")
+                }
+                [Console]::Out.Write($i)
+            } catch {
+                exit 1
+            }
+            PS;
+        $script = strtr($script, [
+            '%items%' => base64_encode((string) json_encode(array_values($choices))),
+            '%current%' => (string) (int) array_search($default, $values, true),
+        ]);
+
+        $this->line();
+        $this->line($this->paint($question, '1;36') . $this->paint('  ↑ ↓ Enter', '2'));
+        [$code, $answer] = $this->powershell($script);
+
+        if ($code === 130) {
+            exit(130);
+        }
+
+        return $code === 0 && ctype_digit($answer) ? $values[(int) $answer] ?? null : null;
+    }
+
+    /**
+     * The script reads the keyboard and draws on this terminal; only its
+     * answer comes back.
+     *
+     * @return array{int, string} exit code and answer
+     */
+    protected function powershell(string $script): array
+    {
+        // The script is plain ASCII, so UTF-16LE is each byte followed by zero.
+        $encoded = base64_encode(implode("\0", str_split($script)) . "\0");
+        $process = @proc_open(
+            ['powershell', '-NoLogo', '-NoProfile', '-OutputFormat', 'Text', '-EncodedCommand', $encoded],
+            [0 => STDIN, 1 => ['pipe', 'w'], 2 => STDERR],
+            $pipes,
+        );
+
+        if (!is_resource($process)) {
+            return [1, ''];
+        }
+
+        $answer = trim((string) stream_get_contents($pipes[1]));
+        fclose($pipes[1]);
+
+        return [proc_close($process), $answer];
     }
 
     private function stty(string $arguments): string

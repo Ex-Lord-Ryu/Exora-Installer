@@ -159,6 +159,51 @@ class InstallerTest extends TestCase
         $this->assertStringNotContainsString("\033", $this->text());
     }
 
+    public function test_the_windows_menu_answers_with_the_chosen_number(): void
+    {
+        $choices = ['sqlite' => 'SQLite', 'mysql' => 'MySQL', 'pgsql' => 'PostgreSQL'];
+
+        $this->assertSame('mysql', $this->menuThatAnswers([0, '1'])->choose('Database', $choices, 'sqlite'));
+        // No console to read from: the numbered list takes over.
+        $this->assertSame('pgsql', $this->menuThatAnswers([1, ''], "3\n")->choose('Database', $choices, 'sqlite'));
+        $this->assertSame('sqlite', $this->menuThatAnswers([0, '9'], "\n")->choose('Database', $choices, 'sqlite'));
+    }
+
+    /**
+     * @param array{int, string} $answer
+     */
+    private function menuThatAnswers(array $answer, string $typed = ''): Console
+    {
+        $input = fopen('php://memory', 'r+b');
+        $output = fopen('php://memory', 'r+b');
+        $this->assertNotFalse($input);
+        $this->assertNotFalse($output);
+        fwrite($input, $typed);
+        rewind($input);
+
+        return new class ($answer, $input, $output) extends Console {
+            /**
+             * @param array{int, string} $answer
+             * @param resource           $input
+             * @param resource           $output
+             */
+            public function __construct(private readonly array $answer, $input, $output)
+            {
+                parent::__construct($input, $output, true, false);
+            }
+
+            protected function arrowKeys(): ?string
+            {
+                return 'powershell';
+            }
+
+            protected function powershell(string $script): array
+            {
+                return $this->answer;
+            }
+        };
+    }
+
     /**
      * @param list<string> $arguments
      * @param ?string      $answers   null: not a terminal

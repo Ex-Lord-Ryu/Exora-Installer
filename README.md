@@ -17,8 +17,8 @@ Bisa juga diberikan lewat `--db-host`, `--db-port`, `--db-name`, `--db-user`.
 exora new toko-saya --preset=web --db=mysql --lang=id --create-db --git --vibe -n
 ```
 
-Di Linux, macOS, dan WSL pilihan bisa digeser dengan tombol panah; di Windows
-ketik nomornya. Pesan Composer disembunyikan kecuali gagal atau dengan `-v`.
+Pilihan bisa digeser dengan tombol panah, juga di Windows (dibantu
+PowerShell); kalau tidak bisa, yang tampil daftar bernomor. Pesan Composer disembunyikan kecuali gagal atau dengan `-v`.
 
 Butuh PHP 8.3+ dan Composer 2. Mode ketat, `--create-db`, dan pilihan bahasa
 butuh `exora/exora` 1.4 atau lebih baru.
