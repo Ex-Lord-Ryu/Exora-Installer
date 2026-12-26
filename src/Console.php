@@ -23,6 +23,8 @@ class Console
     /** Colors and symbols: only on a terminal that shows them. */
     public bool $decorated;
 
+    private ?int $width = null;
+
     /**
      * @param resource $input
      * @param resource $output
@@ -73,6 +75,30 @@ class Console
     }
 
     /**
+     * Columns of the terminal, or 80 when the output goes elsewhere.
+     */
+    public function width(): int
+    {
+        if ($this->width === null) {
+            $columns = (int) getenv('COLUMNS');
+
+            if ($columns === 0 && stream_isatty($this->output)) {
+                if (PHP_OS_FAMILY === 'Windows') {
+                    // "mode con" lists lines, then columns, whatever the language.
+                    preg_match_all('/:\s*(\d+)/', (string) shell_exec('mode con 2>nul'), $numbers);
+                    $columns = (int) ($numbers[1][1] ?? 0);
+                } else {
+                    $columns = (int) substr((string) strrchr(trim((string) shell_exec('stty size 2>/dev/null')), ' '), 1);
+                }
+            }
+
+            $this->width = max(40, min($columns ?: 80, 200));
+        }
+
+        return $this->width;
+    }
+
+    /**
      * A finished step: its name, a row of dots, the time it took, and a mark.
      */
     public function done(string $text, ?float $seconds = null): void
@@ -92,7 +118,8 @@ class Console
             $seconds < 1 => round($seconds * 1000) . 'ms ',
             default => number_format($seconds, 1) . 's ',
         };
-        $dots = str_repeat('.', max(3, 72 - (int) preg_match_all('/./u', $label . $time . $status)));
+        // Two columns of margin on each side, and a space around the dots.
+        $dots = str_repeat('.', max(3, $this->width() - 6 - (int) preg_match_all('/./u', $label . $time . $status)));
 
         $this->line('  ' . $label . ' ' . $this->paint($dots, '2') . ' ' . $this->paint($time, '2') . $this->paint($status, $style));
     }
