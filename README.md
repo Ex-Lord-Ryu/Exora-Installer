@@ -7,8 +7,11 @@ composer global require exora/installer   # sekali saja
 exora new toko-saya
 ```
 
-Semua pertanyaan (bahasa, jenis proyek, database, mode ketat, Git) dijawab
-sebelum ada yang diunduh.
+Semua pertanyaan (bahasa, jenis proyek, database, mode ketat, Git, asisten AI,
+migrate) dijawab sebelum ada yang diunduh. Untuk MySQL dan PostgreSQL dipakai
+pengaturan yang lazim (`127.0.0.1`, user `root` atau `postgres`, tanpa password,
+nama database dari nama folder); detailnya baru ditanyakan bila koneksi gagal.
+Bisa juga diberikan lewat `--db-host`, `--db-port`, `--db-name`, `--db-user`.
 
 ```bash
 exora new toko-saya --preset=web --db=mysql --lang=id --create-db --git --vibe -n
