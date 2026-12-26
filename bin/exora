@@ -1,21 +1,13 @@
 #!/usr/bin/env php
 <?php
 
-// Installed globally by Composer, or run from a clone of this repository.
-foreach ([$GLOBALS['_composer_autoload_path'] ?? null, __DIR__ . '/../vendor/autoload.php'] as $autoload) {
-    if ($autoload !== null && is_file($autoload)) {
-        require $autoload;
-        break;
+// Composer's global autoloader is left alone on purpose: it would also load
+// the files of every other global package, with their warnings. The installer
+// has no dependencies.
+spl_autoload_register(static function (string $class): void {
+    if (str_starts_with($class, 'Exora\\Installer\\')) {
+        require __DIR__ . '/../src/' . substr($class, 16) . '.php';
     }
-}
-
-if (!class_exists(Exora\Installer\Installer::class)) {
-    // No dependencies, so a clone works without "composer install" too.
-    spl_autoload_register(static function (string $class): void {
-        if (str_starts_with($class, 'Exora\\Installer\\')) {
-            require __DIR__ . '/../src/' . substr($class, 16) . '.php';
-        }
-    });
-}
+});
 
 exit((new Exora\Installer\Installer(new Exora\Installer\Console(), new Exora\Installer\System()))->run(array_slice($argv, 1)));

@@ -42,24 +42,38 @@ class InstallerTest extends TestCase
         $this->assertSame($this->target, $install[1]);
     }
 
-    public function test_every_answer_is_passed_on_and_the_password_stays_off_the_command_line(): void
+    public function test_every_answer_is_passed_on_and_nothing_is_asked_about_the_server(): void
     {
-        // Language en, kind 2, MySQL, host, port, name, user, password, strict, git.
-        $this->assertSame(0, $this->run_(['new', $this->target], "2\n2\n2\n\n\n\nadmin\np @ss#\"1\ny\ny\n"), $this->text());
+        // Language en, kind 2, MySQL, strict, git, assistants, migrate.
+        $this->assertSame(0, $this->run_(['new', $this->target], "2\n2\n2\ny\ny\nn\nn\n"), $this->text());
 
         $install = $this->system->runs[1];
-        $this->assertSame([PHP_BINARY, 'exora', 'install', '--preset=web', '--db=mysql', '--lang=en', '--strict', '--git', '--no-vibe', '--no-ask-db'], $install[0]);
-        $this->assertSame('127.0.0.1', $install[2]['DB_HOST']);
-        $this->assertSame('3306', $install[2]['DB_PORT']);
-        $this->assertSame('admin', $install[2]['DB_USERNAME']);
-        $this->assertSame('"p @ss#\\"1"', $install[2]['DB_PASSWORD']);
-        $this->assertMatchesRegularExpression('/^exora_new_[a-f0-9]+$/', $install[2]['DB_DATABASE']);
-        $this->assertStringNotContainsString('@ss', implode(' ', array_merge(...array_column($this->system->runs, 0))));
+        $this->assertSame([PHP_BINARY, 'exora', 'install', '--preset=web', '--db=mysql', '--lang=en', '--strict', '--git', '--no-vibe', '--no-migrate'], $install[0]);
+        $this->assertStringNotContainsString('DB_HOST', $this->text());
+        $this->assertStringNotContainsString('DB_PASSWORD', $this->text());
+    }
+
+    public function test_the_migrations_run_unless_told_otherwise(): void
+    {
+        // Every answer the default.
+        $this->assertSame(0, $this->run_(['new', $this->target], ''), $this->text());
+
+        $this->assertContains('--migrate', $this->system->runs[1][0]);
+    }
+
+    public function test_server_settings_can_be_given_as_options(): void
+    {
+        $arguments = ['new', $this->target, '-n', '--db=mysql', '--db-host=db.test', '--db-name=shop', '--db-user=app'];
+        $this->assertSame(0, $this->run_($arguments), $this->text());
+
+        foreach (['--db-host=db.test', '--db-name=shop', '--db-user=app'] as $expected) {
+            $this->assertContains($expected, $this->system->runs[1][0]);
+        }
     }
 
     public function test_options_are_not_asked_again_and_repositories_are_passed_to_composer(): void
     {
-        $arguments = ['new', $this->target, '--lang=id', '--preset=api', '--db=sqlite', '--strict', '--git', '--vibe', '--create-db', '--repository=https://example.test'];
+        $arguments = ['new', $this->target, '--lang=id', '--preset=api', '--db=sqlite', '--strict', '--git', '--vibe', '--create-db', '--migrate', '--repository=https://example.test'];
         $this->assertSame(0, $this->run_($arguments, ''), $this->text());
 
         $this->assertStringNotContainsString('?', $this->text());
@@ -71,7 +85,7 @@ class InstallerTest extends TestCase
 
     public function test_no_can_be_answered_by_option(): void
     {
-        $arguments = ['new', $this->target, '--lang=id', '--preset=api', '--db=sqlite', '--no-strict', '--no-git', '--no-vibe'];
+        $arguments = ['new', $this->target, '--lang=id', '--preset=api', '--db=sqlite', '--no-strict', '--no-git', '--no-vibe', '--no-migrate'];
         $this->assertSame(0, $this->run_($arguments, ''), $this->text());
 
         $this->assertStringNotContainsString('?', $this->text());

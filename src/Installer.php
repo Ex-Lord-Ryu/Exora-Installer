@@ -10,15 +10,15 @@ namespace Exora\Installer;
  */
 class Installer
 {
-    public const VERSION = '1.0.0';
+    public const VERSION = '1.0.1';
 
     private const PHP = '8.3.0';
 
     private const EXTENSIONS = ['curl', 'fileinfo', 'json', 'mbstring', 'openssl', 'pdo', 'sodium'];
 
-    private const FLAGS = ['strict', 'no-strict', 'git', 'no-git', 'vibe', 'no-vibe', 'create-db', 'no-interaction', 'help', 'version'];
+    private const FLAGS = ['strict', 'no-strict', 'git', 'no-git', 'vibe', 'no-vibe', 'create-db', 'migrate', 'no-migrate', 'no-interaction', 'help', 'version'];
 
-    private const VALUES = ['preset', 'db', 'lang', 'repository'];
+    private const VALUES = ['preset', 'db', 'lang', 'repository', 'db-host', 'db-port', 'db-name', 'db-user'];
 
     public function __construct(private readonly Console $console, private readonly System $system)
     {
@@ -99,6 +99,9 @@ class Installer
             '  --vibe                   prepare for AI coding assistants',
             '  --no-strict, --no-git, --no-vibe   answer "no" without being asked',
             '  --create-db              create a missing MySQL or PostgreSQL database',
+            '  --db-host, --db-port, --db-name, --db-user=...',
+            '                           only if the usual ones do not fit',
+            '  --migrate, --no-migrate  create the tables now, or later',
             '  --no-interaction, -n     ask nothing',
             '  --repository=<json|url>  an extra Composer repository',
         ] as $line) {
@@ -149,7 +152,7 @@ class Installer
         $strict = isset($options['strict']) && !isset($options['no-strict']);
         $git = isset($options['git']) && !isset($options['no-git']);
         $vibe = isset($options['vibe']) && !isset($options['no-vibe']);
-        $environment = [];
+        $migrate = isset($options['no-migrate']) ? false : (isset($options['migrate']) ? true : null);
 
         if ($console->interactive) {
             $preset ??= $console->choose($console->say('Jenis proyek', 'Project kind'), [
@@ -163,13 +166,18 @@ class Installer
                 'pgsql' => 'PostgreSQL',
             ], 'sqlite');
 
-            if ($driver !== 'sqlite') {
-                $environment = $this->databaseSettings($driver, basename($target));
-            }
-
             $strict = $strict || !isset($options['no-strict']) && $console->confirm($console->say('Mode ketat? PHP menolak jenis data yang tidak pas', 'Strict mode? PHP refuses values of the wrong type'));
             $git = $git || !isset($options['no-git']) && $console->confirm($console->say('Buat repo Git?', 'Create a Git repository?'));
             $vibe = $vibe || !isset($options['no-vibe']) && $console->confirm($console->say('Siapkan untuk asisten AI?', 'Prepare for AI assistants?'));
+            $migrate ??= $console->confirm($console->say('Jalankan migrate (buat tabel)?', 'Run the migrations (create the tables)?'), true);
+        }
+
+        $database = [];
+
+        foreach (['db-host', 'db-port', 'db-name', 'db-user'] as $option) {
+            if (isset($options[$option])) {
+                $database[] = "--{$option}=" . $options[$option][0];
+            }
         }
 
         return $this->build($composer, $target, $options, [
@@ -180,32 +188,10 @@ class Installer
             $git ? '--git' : '--no-git',
             ...(isset($options['create-db']) ? ['--create-db'] : []),
             $vibe ? '--vibe' : '--no-vibe',
-            ...($console->interactive ? ['--no-ask-db'] : ['--no-interaction']),
-        ], $environment);
-    }
-
-    /**
-     * @return array<string, string> environment variables for "exora install"
-     */
-    private function databaseSettings(string $driver, string $folder): array
-    {
-        $console = $this->console;
-        $name = trim(substr((string) preg_replace('/[^a-z0-9]+/', '_', strtolower($folder)), 0, 63), '_');
-        $settings = [
-            'DB_HOST' => $console->ask('DB_HOST', '127.0.0.1'),
-            'DB_PORT' => $console->ask('DB_PORT', $driver === 'mysql' ? '3306' : '5432'),
-            'DB_DATABASE' => $console->ask('DB_DATABASE', $name !== '' ? $name : 'exora'),
-            'DB_USERNAME' => $console->ask('DB_USERNAME', $driver === 'mysql' ? 'root' : 'postgres'),
-            'DB_PASSWORD' => $console->secret('DB_PASSWORD'),
-        ];
-
-        // Written as in a .env file, so spaces, "#", and quotes survive.
-        return array_map(
-            static fn (string $value): string => preg_match('#^[A-Za-z0-9_./:@+=-]*$#', $value) === 1
-                ? $value
-                : '"' . addcslashes($value, "\\\"\n\r") . '"',
-            $settings,
-        );
+            ...($migrate === null ? [] : [$migrate ? '--migrate' : '--no-migrate']),
+            ...$database,
+            ...($console->interactive ? [] : ['--no-interaction']),
+        ]);
     }
 
     private function target(string $name): string
@@ -266,9 +252,8 @@ class Installer
      * @param list<string>                $composer
      * @param array<string, list<string>> $options
      * @param list<string>                $install
-     * @param array<string, string>       $environment
      */
-    private function build(array $composer, string $target, array $options, array $install, array $environment): int
+    private function build(array $composer, string $target, array $options, array $install): int
     {
         $console = $this->console;
         $command = [...$composer, 'create-project', 'exora/app', $target, '--no-scripts', '--no-interaction'];
@@ -292,7 +277,7 @@ class Installer
 
         $console->line();
 
-        if ($this->system->run([PHP_BINARY, 'exora', 'install', ...$install], $target, $environment) !== 0) {
+        if ($this->system->run([PHP_BINARY, 'exora', 'install', ...$install], $target) !== 0) {
             $console->line($console->say(
                 "Proyek sudah diunduh, tetapi belum selesai disiapkan. Lanjutkan:\n  cd {$target}\n  php exora install",
                 "The project is downloaded but not set up yet. Continue with:\n  cd {$target}\n  php exora install",

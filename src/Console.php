@@ -48,28 +48,6 @@ class Console
     }
 
     /**
-     * Typing is hidden where the terminal allows it (not on Windows).
-     */
-    public function secret(string $question): string
-    {
-        $hide = PHP_OS_FAMILY !== 'Windows' && $this->input === STDIN && $this->interactive;
-        fwrite($this->output, $question . ': ');
-
-        if ($hide) {
-            shell_exec('stty -echo');
-        }
-
-        $answer = rtrim((string) fgets($this->input), "\r\n");
-
-        if ($hide) {
-            shell_exec('stty echo');
-            $this->line();
-        }
-
-        return $answer;
-    }
-
-    /**
      * @param array<string, string> $choices value => description
      */
     public function choose(string $question, array $choices, string $default): string
@@ -99,9 +77,9 @@ class Console
         }
     }
 
-    public function confirm(string $question): bool
+    public function confirm(string $question, bool $default = false): bool
     {
-        $answer = strtolower($this->ask($question . ' (y/' . $this->say('t', 'n') . ')', $this->say('t', 'n')));
+        $answer = strtolower($this->ask($question . ' (y/' . $this->say('t', 'n') . ')', $default ? 'y' : $this->say('t', 'n')));
 
         return in_array($answer, ['y', 'ya', 'yes'], true);
     }
