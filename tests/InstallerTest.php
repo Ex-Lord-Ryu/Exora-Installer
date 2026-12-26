@@ -129,6 +129,164 @@ class InstallerTest extends TestCase
         $this->assertCount(1, $this->system->runs);
     }
 
+    public function test_composer_is_quiet_unless_it_fails_or_verbose_is_asked(): void
+    {
+        $this->system->said = 'composer-noise';
+        $this->assertSame(0, $this->run_(['new', $this->target, '-n']));
+        $this->assertStringNotContainsString('composer-noise', $this->text());
+        $this->assertSame(1, $this->system->captured);
+
+        $this->system->codes = [1];
+        $this->assertSame(1, $this->run_(['new', $this->target . '-2', '-n']));
+        $this->assertStringContainsString('composer-noise', $this->text());
+
+        $this->system->captured = 0;
+        $this->assertSame(0, $this->run_(['new', $this->target . '-3', '-n', '-v']));
+        unlink($this->target . '-3/exora');
+        rmdir($this->target . '-3');
+        $this->assertSame(0, $this->system->captured);
+    }
+
+    public function test_the_summary_names_the_folder_database_and_address(): void
+    {
+        $this->assertSame(0, $this->run_(['new', $this->target, '-n']), $this->text());
+
+        foreach ([$this->target, 'http://127.0.0.1:8000', 'php exora serve', ' SELESAI'] as $expected) {
+            $this->assertStringContainsString($expected, $this->text());
+        }
+
+        // Not a terminal: no color codes.
+        $this->assertStringNotContainsString("\033", $this->text());
+    }
+
+    public function test_the_windows_menu_answers_with_the_chosen_number(): void
+    {
+        $choices = ['sqlite' => 'SQLite', 'mysql' => 'MySQL', 'pgsql' => 'PostgreSQL'];
+
+        $this->assertSame('mysql', $this->menuThatAnswers([0, '1'])->choose('Database', $choices, 'sqlite'));
+        // No console to read from: the numbered list takes over.
+        $this->assertSame('pgsql', $this->menuThatAnswers([1, ''], "3\n")->choose('Database', $choices, 'sqlite'));
+        $this->assertSame('sqlite', $this->menuThatAnswers([0, '9'], "\n")->choose('Database', $choices, 'sqlite'));
+    }
+
+    /**
+     * The real script in the real PowerShell, with the key presses scripted.
+     */
+    public function test_the_powershell_script_moves_through_the_choices(): void
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            $this->markTestSkipped('PowerShell is used on Windows only.');
+        }
+
+        $choices = ['sqlite' => 'SQLite', 'mysql' => "My'SQL", 'pgsql' => 'PostgreSQL'];
+
+        foreach ([
+            'mysql' => ['DownArrow', 'Enter'],
+            'pgsql' => ['UpArrow', 'Enter'],
+            'sqlite' => ['DownArrow', 'UpArrow', 'LeftArrow', 'Enter'],
+        ] as $expected => $keys) {
+            $console = $this->menuPressing($keys);
+            $this->assertSame($expected, $console->choose('Database', $choices, 'sqlite'), implode(' ', $keys));
+            $this->assertStringContainsString("> PostgreSQL", $expected === 'pgsql' ? $console->screen : '> PostgreSQL');
+            // One line per choice, not all of them on one.
+            $this->assertStringNotContainsString("SQLite My'SQL", $console->screen);
+        }
+
+        $this->assertSame('pgsql', $this->menuPressing(['D3', 'Enter'])->choose('Database', $choices, 'sqlite'));
+    }
+
+    /**
+     * @param list<string> $keys names of [ConsoleKey] values
+     */
+    private function menuPressing(array $keys): Console
+    {
+        $input = fopen('php://memory', 'r+b');
+        $output = fopen('php://memory', 'r+b');
+        $this->assertNotFalse($input);
+        $this->assertNotFalse($output);
+
+        return new class ($keys, $input, $output) extends Console {
+            public string $screen = '';
+
+            /**
+             * @param list<string> $keys
+             * @param resource     $input
+             * @param resource     $output
+             */
+            public function __construct(private readonly array $keys, $input, $output)
+            {
+                parent::__construct($input, $output, true, false);
+            }
+
+            protected function arrowKeys(): ?string
+            {
+                return 'powershell';
+            }
+
+            protected function powershell(string $script): array
+            {
+                $presses = implode(', ', array_map(static function (string $key): string {
+                    $char = preg_match('/^D([0-9])$/', $key, $digit) === 1 ? "[char]'{$digit[1]}'" : '[char]0';
+
+                    return "[ConsoleKeyInfo]::new({$char}, [ConsoleKey]::{$key}, \$false, \$false, \$false)";
+                }, $this->keys));
+                // The console must be left as it was found.
+                TestCase::assertStringContainsString('[Console]::TreatControlCAsInput = $false', $script);
+                $script = strtr($script, [
+                    '[Console]::TreatControlCAsInput = $false' => '',
+                    '[Console]::TreatControlCAsInput = $true' => "\$queue = [Collections.Queue]::new(@({$presses}))",
+                    '[Console]::ReadKey($true)' => '$queue.Dequeue()',
+                ]);
+                $encoded = base64_encode(implode("\0", str_split($script)) . "\0");
+                $process = proc_open(
+                    ['powershell', '-NoLogo', '-NoProfile', '-OutputFormat', 'Text', '-EncodedCommand', $encoded],
+                    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                    $pipes,
+                );
+                TestCase::assertIsResource($process);
+                $answer = trim((string) stream_get_contents($pipes[1]));
+                $this->screen = (string) stream_get_contents($pipes[2]);
+
+                return [proc_close($process), $answer];
+            }
+        };
+    }
+
+    /**
+     * @param array{int, string} $answer
+     */
+    private function menuThatAnswers(array $answer, string $typed = ''): Console
+    {
+        $input = fopen('php://memory', 'r+b');
+        $output = fopen('php://memory', 'r+b');
+        $this->assertNotFalse($input);
+        $this->assertNotFalse($output);
+        fwrite($input, $typed);
+        rewind($input);
+
+        return new class ($answer, $input, $output) extends Console {
+            /**
+             * @param array{int, string} $answer
+             * @param resource           $input
+             * @param resource           $output
+             */
+            public function __construct(private readonly array $answer, $input, $output)
+            {
+                parent::__construct($input, $output, true, false);
+            }
+
+            protected function arrowKeys(): ?string
+            {
+                return 'powershell';
+            }
+
+            protected function powershell(string $script): array
+            {
+                return $this->answer;
+            }
+        };
+    }
+
     /**
      * @param list<string> $arguments
      * @param ?string      $answers   null: not a terminal
@@ -169,6 +327,17 @@ class FakeSystem extends System
 
     /** @var list<string>|null */
     public ?array $composer = ['composer'];
+
+    public string $said = '';
+
+    public int $captured = 0;
+
+    public function capture(array $command, string $directory, callable $tick): array
+    {
+        $this->captured++;
+
+        return [$this->run($command, $directory), $this->said];
+    }
 
     public function phpVersion(): string
     {

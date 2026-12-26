@@ -63,6 +63,37 @@ class System
     }
 
     /**
+     * Run a program without showing it, keeping what it writes.
+     *
+     * @param list<string>     $command
+     * @param callable(): void $tick    called while the program runs
+     *
+     * @return array{int, string} exit code and output
+     */
+    public function capture(array $command, string $directory, callable $tick): array
+    {
+        // A file rather than a pipe: pipes cannot be read without blocking on Windows.
+        $log = (string) tempnam(sys_get_temp_dir(), 'exora');
+        $process = proc_open($command, [0 => STDIN, 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']], $pipes, $directory, getenv());
+        $code = 1;
+
+        if (is_resource($process)) {
+            while (($status = proc_get_status($process))['running']) {
+                $tick();
+                usleep(100_000);
+            }
+
+            $code = $status['exitcode'];
+            proc_close($process);
+        }
+
+        $output = (string) file_get_contents($log);
+        @unlink($log);
+
+        return [$code, $output];
+    }
+
+    /**
      * Run a program on this terminal. Arguments never pass through a shell.
      *
      * @param list<string>          $command
