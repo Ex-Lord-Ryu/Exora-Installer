@@ -170,6 +170,86 @@ class InstallerTest extends TestCase
     }
 
     /**
+     * The real script in the real PowerShell, with the key presses scripted.
+     */
+    public function test_the_powershell_script_moves_through_the_choices(): void
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            $this->markTestSkipped('PowerShell is used on Windows only.');
+        }
+
+        $choices = ['sqlite' => 'SQLite', 'mysql' => "My'SQL", 'pgsql' => 'PostgreSQL'];
+
+        foreach ([
+            'mysql' => ['DownArrow', 'Enter'],
+            'pgsql' => ['UpArrow', 'Enter'],
+            'sqlite' => ['DownArrow', 'UpArrow', 'LeftArrow', 'Enter'],
+        ] as $expected => $keys) {
+            $console = $this->menuPressing($keys);
+            $this->assertSame($expected, $console->choose('Database', $choices, 'sqlite'), implode(' ', $keys));
+            $this->assertStringContainsString("> PostgreSQL", $expected === 'pgsql' ? $console->screen : '> PostgreSQL');
+            // One line per choice, not all of them on one.
+            $this->assertStringNotContainsString("SQLite My'SQL", $console->screen);
+        }
+
+        $this->assertSame('pgsql', $this->menuPressing(['D3', 'Enter'])->choose('Database', $choices, 'sqlite'));
+    }
+
+    /**
+     * @param list<string> $keys names of [ConsoleKey] values
+     */
+    private function menuPressing(array $keys): Console
+    {
+        $input = fopen('php://memory', 'r+b');
+        $output = fopen('php://memory', 'r+b');
+        $this->assertNotFalse($input);
+        $this->assertNotFalse($output);
+
+        return new class ($keys, $input, $output) extends Console {
+            public string $screen = '';
+
+            /**
+             * @param list<string> $keys
+             * @param resource     $input
+             * @param resource     $output
+             */
+            public function __construct(private readonly array $keys, $input, $output)
+            {
+                parent::__construct($input, $output, true, false);
+            }
+
+            protected function arrowKeys(): ?string
+            {
+                return 'powershell';
+            }
+
+            protected function powershell(string $script): array
+            {
+                $presses = implode(', ', array_map(static function (string $key): string {
+                    $char = preg_match('/^D([0-9])$/', $key, $digit) === 1 ? "[char]'{$digit[1]}'" : '[char]0';
+
+                    return "[ConsoleKeyInfo]::new({$char}, [ConsoleKey]::{$key}, \$false, \$false, \$false)";
+                }, $this->keys));
+                $script = strtr($script, [
+                    '[Console]::TreatControlCAsInput = $true' => "\$queue = [Collections.Queue]::new(@({$presses}))",
+                    '[Console]::ReadKey($true)' => '$queue.Dequeue()',
+                ]);
+                $encoded = base64_encode(implode("\0", str_split($script)) . "\0");
+                $process = proc_open(
+                    ['powershell', '-NoLogo', '-NoProfile', '-OutputFormat', 'Text', '-EncodedCommand', $encoded],
+                    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                    $pipes,
+                );
+                TestCase::assertIsResource($process);
+                $answer = trim((string) stream_get_contents($pipes[1]));
+                $this->screen = (string) stream_get_contents($pipes[2]);
+
+                return [proc_close($process), $answer];
+            }
+        };
+    }
+
+    /**
      * @param array{int, string} $answer
      */
     private function menuThatAnswers(array $answer, string $typed = ''): Console

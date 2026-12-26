@@ -205,7 +205,10 @@ class Console
         $script = <<<'PS'
             $ProgressPreference = 'SilentlyContinue'
             try {
-                $items = @(ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%items%'))))
+                # Windows PowerShell gives a JSON array as one object; storing it first
+                # makes @() list its elements.
+                $json = ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%items%')))
+                $items = @($json)
                 [Console]::TreatControlCAsInput = $true
                 $i = %current%
                 $e = [char]27
@@ -219,8 +222,10 @@ class Console
                     if ($key.Key -eq 'Enter') { break }
                     if ($key.Key -eq 'UpArrow') { $i = ($i + $items.Count - 1) % $items.Count }
                     if ($key.Key -eq 'DownArrow' -or $key.Key -eq 'Tab') { $i = ($i + 1) % $items.Count }
-                    $number = [int][string]$key.KeyChar.ToString().Trim().PadLeft(1, '0') 2>$null
-                    if ($number -ge 1 -and $number -le $items.Count) { $i = $number - 1 }
+                    if ([char]::IsDigit($key.KeyChar)) {
+                        $number = [int][string]$key.KeyChar
+                        if ($number -ge 1 -and $number -le $items.Count) { $i = $number - 1 }
+                    }
                     [Console]::Error.Write("$e[$($items.Count)A")
                 }
                 [Console]::Out.Write($i)
