@@ -72,14 +72,29 @@ class Console
         $this->line('  ' . $this->paint('Exora Installer ' . $version, '2'));
     }
 
-    public function done(string $text): void
+    /**
+     * A finished step: its name, a row of dots, the time it took, and a mark.
+     */
+    public function done(string $text, ?float $seconds = null): void
     {
-        $this->line('  ' . ($this->decorated ? $this->paint('✓', '32') : 'OK') . ' ' . $text);
+        $this->task($text, $seconds, $this->say('SELESAI', 'DONE'), '32;1');
     }
 
-    public function failed(string $text): void
+    public function failed(string $text, ?float $seconds = null): void
     {
-        $this->line('  ' . ($this->decorated ? $this->paint('✗', '31') : 'X') . ' ' . $text);
+        $this->task($text, $seconds, $this->say('GAGAL', 'FAILED'), '31;1');
+    }
+
+    private function task(string $label, ?float $seconds, string $status, string $style): void
+    {
+        $time = match (true) {
+            $seconds === null => '',
+            $seconds < 1 => round($seconds * 1000) . 'ms ',
+            default => number_format($seconds, 1) . 's ',
+        };
+        $dots = str_repeat('.', max(3, 72 - (int) preg_match_all('/./u', $label . $time . $status)));
+
+        $this->line('  ' . $label . ' ' . $this->paint($dots, '2') . ' ' . $this->paint($time, '2') . $this->paint($status, $style));
     }
 
     /**
@@ -88,14 +103,11 @@ class Console
      *
      * @param callable(callable(): void): bool $work is given a function to call while it waits
      */
-    public function step(string $running, string $finished, callable $work): bool
+    public function step(string $running, callable $work): bool
     {
         $frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
         $frame = 0;
-
-        if (!$this->decorated) {
-            $this->line($running . '...');
-        }
+        $started = microtime(true);
 
         $ok = $work(function () use ($running, $frames, &$frame): void {
             if ($this->decorated) {
@@ -107,7 +119,8 @@ class Console
             fwrite($this->output, "\r\033[2K");
         }
 
-        $ok ? $this->done($finished) : $this->failed($running);
+        $seconds = microtime(true) - $started;
+        $ok ? $this->done($running, $seconds) : $this->failed($running, $seconds);
 
         return $ok;
     }

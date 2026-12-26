@@ -150,6 +150,9 @@ class Installer
             return 1;
         }
 
+        $console->line();
+        $console->done($console->say('Memeriksa PHP, ekstensi, dan Composer', 'Checking PHP, extensions, and Composer'));
+
         $preset = $options['preset'][0] ?? null;
         $driver = $options['db'][0] ?? null;
         $strict = isset($options['strict']) && !isset($options['no-strict']);
@@ -272,8 +275,7 @@ class Installer
         $console->line();
         $log = '';
         $downloaded = $console->step(
-            $console->say('Mengunduh proyek', 'Downloading the project'),
-            $console->say('Proyek diunduh', 'Project downloaded'),
+            $console->say('Mengunduh proyek dan memasang dependensi', 'Downloading the project and its dependencies'),
             function (callable $tick) use ($command, $target, $options, &$log): bool {
                 if (isset($options['verbose'])) {
                     $code = $this->system->run($command, (string) getcwd());

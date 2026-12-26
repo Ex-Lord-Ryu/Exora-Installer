@@ -6,7 +6,8 @@ Semua perubahan penting dicatat di file ini.
 
 ### Diubah
 
-- Tampilan: logo, pertanyaan berwarna, satu baris per langkah, dan ringkasan di
+- Tampilan: logo, pertanyaan berwarna, satu baris bertitik per langkah dengan
+  lamanya, dan ringkasan di
   akhir. Pesan Composer hanya muncul bila gagal atau dengan `-v`.
 - Pilihan bisa digeser dengan tombol panah; di Windows lewat PowerShell, dengan
   daftar bernomor sebagai cadangan.

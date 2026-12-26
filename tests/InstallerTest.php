@@ -151,7 +151,7 @@ class InstallerTest extends TestCase
     {
         $this->assertSame(0, $this->run_(['new', $this->target, '-n']), $this->text());
 
-        foreach ([$this->target, 'http://127.0.0.1:8000', 'php exora serve', 'OK '] as $expected) {
+        foreach ([$this->target, 'http://127.0.0.1:8000', 'php exora serve', ' SELESAI'] as $expected) {
             $this->assertStringContainsString($expected, $this->text());
         }
 
